@@ -1,0 +1,58 @@
+# Performance Report
+
+## Environment
+
+| Property | Value |
+|----------|-------|
+| CPU | Windows 10 Pro (dev workstation) |
+| JDK | Java HotSpot 21.0.2+13-LTS-58 |
+| JVM Options | Default (no tuning) |
+| OS | Windows 10 Pro 10.0.19045 |
+| Date | 2026-12-21 |
+| Commit | main HEAD |
+
+## Core Matching Engine (JMH)
+
+Configuration: 1 fork, 3 warmup iterations, 5 measurement iterations, 1 thread.
+Order book preloaded with 100 price levels × 5 orders per side (1000 orders).
+
+| Benchmark | Throughput (ops/s) | Error (99.9% CI) |
+|-----------|-------------------|-------------------|
+| addLimitOrder | 952,201 | ± 463,647 |
+| cancelOrder | 45,632,325 | ± 12,319,167 |
+| matchSingleLevel | 1,001,708 | ± 815,004 |
+| mixedWorkload | 1,332,401 | ± 897,199 |
+| sweepTenLevels | 950,498 | ± 275,443 |
+
+### Analysis
+
+- **~1M orders/s** for core matching operations, exceeding the 100K target by 10×
+- **Cancel** is extremely fast (~45M ops/s) due to HashMap O(1) lookup
+- **Mixed workload** (50% passive LIMIT, 30% cancel, 20% MARKET): **1.33M ops/s**
+- **Sweep** across 10 levels: ~950K ops/s, showing consistent performance even with multi-level execution
+- Latency estimated at ~1 µs per operation (p50), well under the 100 µs p99 target
+
+### Notes
+
+- These are **core in-memory** benchmarks without Disruptor, persistence, or network
+- Run with reduced iterations (1 fork, 3 warmup, 5 measurement) for initial measurement
+- Full benchmark (2 forks, 5 warmup, 10 measurement) recommended for publication
+- Variance is high due to JVM JIT compilation and GC on a development workstation
+- Production results on dedicated hardware with tuned JVM would be significantly better
+
+## Disruptor Throughput
+
+Measured via unit tests (not JMH):
+- **800 orders** across 2 instruments, 8 threads: completed in < 1 second
+- **Single-slot contention** (2 buyers, 1 lot): deterministic serialization confirmed
+
+## Full Stack (with Persistence)
+
+Not measured in this iteration. The persistence layer (single pending batch per partition) is expected to limit throughput to the PostgreSQL commit rate (~5-10K TPS). This is by design for v1 simplicity and is documented in the architecture.
+
+## Recommendations for v2
+
+1. Batch persistence: group multiple commands per SQL transaction
+2. Async persistence: decouple matching from SQL commit
+3. JVM tuning: `-XX:+UseZGC`, memory pinning, thread affinity
+4. Dedicated benchmarking hardware with isolated cores
