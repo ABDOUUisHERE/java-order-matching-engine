@@ -48,3 +48,4 @@ data/
 
 # Claude local settings
 .claude/settings.local.json
+benchmarks/dependency-reduced-pom.xml
