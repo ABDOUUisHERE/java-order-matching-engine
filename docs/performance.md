@@ -46,9 +46,25 @@ Measured via unit tests (not JMH):
 - **800 orders** across 2 instruments, 8 threads: completed in < 1 second
 - **Single-slot contention** (2 buyers, 1 lot): deterministic serialization confirmed
 
+## Docker Compose End-to-End
+
+Verified on 2026-12-21 against the full stack (PostgreSQL 16.12, Redis 7.4.12,
+application on Eclipse Temurin 21 JRE Alpine):
+
+- Application startup: **53 s** to `Started TradingApplication`, health endpoint
+  reports `UP` for db, redis, diskSpace and ping
+- Flyway migrated to schema version 1 and the engine started with 2 instruments
+  and 2 partitions (ring buffer 4096)
+- `scripts/demo.sh` passes all 7 checks: the reference scenario produces
+  4 trades, order D fills 7 lots across 2 trades, order E fills 5 and expires 1,
+  and the idempotent replay returns the same result
+- After `docker compose restart app`, recovery reads `maxOrderId=5 maxTradeId=4`
+  from PostgreSQL, the 4 trades remain queryable and the order book is correctly
+  empty because every resting order was consumed
+
 ## Full Stack (with Persistence)
 
-Not measured in this iteration. The persistence layer (single pending batch per partition) is expected to limit throughput to the PostgreSQL commit rate (~5-10K TPS). This is by design for v1 simplicity and is documented in the architecture.
+Throughput not measured in this iteration. The persistence layer (single pending batch per partition) is expected to limit throughput to the PostgreSQL commit rate (~5-10K TPS). This is by design for v1 simplicity and is documented in the architecture.
 
 ## Recommendations for v2
 

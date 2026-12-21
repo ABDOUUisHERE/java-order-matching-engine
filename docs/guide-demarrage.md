@@ -13,6 +13,9 @@
 git clone https://github.com/ABDOUUisHERE/java-order-matching-engine.git
 cd java-order-matching-engine
 
+# Construire l'application (l'image runtime reprend ce JAR)
+./mvnw -B package -pl trading-app -am -DskipTests
+
 # Démarrer les services (PostgreSQL, Redis, application)
 docker compose up --build -d
 
@@ -99,7 +102,8 @@ docker compose down -v
 ## PowerShell (Windows)
 
 ```powershell
-# Démarrer
+# Construire puis démarrer
+./mvnw -B package -pl trading-app -am -DskipTests
 docker compose up --build -d
 
 # Exécuter la démo (avec Git Bash)

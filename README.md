@@ -46,8 +46,13 @@ A high-performance order matching engine built with Java 21, LMAX Disruptor, Spr
 ```bash
 git clone https://github.com/ABDOUUisHERE/java-order-matching-engine.git
 cd java-order-matching-engine
+./mvnw -B package -pl trading-app -am -DskipTests
 docker compose up --build -d
 ```
+
+The runtime image copies the JAR built in the previous step, so build
+the application before starting the stack. If port 8080 is taken, change
+the published port in `compose.yaml`.
 
 Open http://localhost:8080 for the demo UI.
 
