@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order Matching Engine</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0a0e17; color: #e0e6ed; }
+        .header { background: #111827; padding: 16px 24px; border-bottom: 1px solid #1f2937; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { font-size: 18px; font-weight: 600; }
+        .status { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+        .status-dot.connected { background: #22c55e; }
+        .container { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+        .panel { background: #111827; border: 1px solid #1f2937; border-radius: 8px; padding: 16px; }
+        .panel h2 { font-size: 14px; font-weight: 600; color: #9ca3af; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .ticker { display: flex; gap: 24px; padding: 12px 24px; background: #111827; border-bottom: 1px solid #1f2937; }
+        .ticker-item { text-align: center; }
+        .ticker-label { font-size: 11px; color: #6b7280; text-transform: uppercase; }
+        .ticker-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .bid-color { color: #22c55e; }
+        .ask-color { color: #ef4444; }
+        .book-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+        .book-table th { color: #6b7280; font-weight: 500; text-align: right; padding: 4px 8px; }
+        .book-table td { padding: 4px 8px; text-align: right; position: relative; }
+        .book-row { position: relative; }
+        .depth-bar { position: absolute; top: 0; bottom: 0; opacity: 0.15; }
+        .depth-bar.bid { right: 0; background: #22c55e; }
+        .depth-bar.ask { left: 0; background: #ef4444; }
+        .trades-list { max-height: 300px; overflow-y: auto; font-size: 13px; }
+        .trade-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #1f2937; }
+        .order-form { display: flex; flex-direction: column; gap: 8px; }
+        .form-row { display: flex; gap: 8px; }
+        .form-row label { width: 80px; font-size: 13px; color: #9ca3af; display: flex; align-items: center; }
+        .form-row input, .form-row select { flex: 1; padding: 8px; background: #1f2937; border: 1px solid #374151; border-radius: 4px; color: #e0e6ed; font-size: 13px; }
+        .btn { padding: 10px 16px; border: none; border-radius: 4px; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .btn-buy { background: #22c55e; color: #000; }
+        .btn-sell { background: #ef4444; color: #fff; }
+        .btn-cancel { background: #374151; color: #e0e6ed; font-size: 12px; padding: 4px 8px; }
+        .btn:hover { opacity: 0.9; }
+        .orders-list { max-height: 200px; overflow-y: auto; font-size: 12px; }
+        .order-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #1f2937; }
+        .select-account { display: flex; gap: 8px; margin-bottom: 12px; }
+        .account-btn { padding: 6px 12px; border: 1px solid #374151; border-radius: 4px; background: transparent; color: #9ca3af; cursor: pointer; font-size: 12px; }
+        .account-btn.active { border-color: #3b82f6; color: #3b82f6; background: rgba(59, 130, 246, 0.1); }
+        .msg { padding: 8px; margin-top: 8px; border-radius: 4px; font-size: 12px; }
+        .msg-ok { background: rgba(34, 197, 94, 0.1); color: #22c55e; }
+        .msg-err { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+        .full-width { grid-column: 1 / -1; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Order Matching Engine</h1>
+        <div class="status">
+            <div class="status-dot" id="ws-status"></div>
+            <span id="ws-label">Disconnected</span>
+        </div>
+    </div>
+
+    <div class="ticker">
+        <div class="ticker-item">
+            <div class="ticker-label">Symbol</div>
+            <div class="ticker-value" id="symbol">ALPHA-USD</div>
+        </div>
+        <div class="ticker-item">
+            <div class="ticker-label">Best Bid</div>
+            <div class="ticker-value bid-color" id="best-bid">-</div>
+        </div>
+        <div class="ticker-item">
+            <div class="ticker-label">Best Ask</div>
+            <div class="ticker-value ask-color" id="best-ask">-</div>
+        </div>
+        <div class="ticker-item">
+            <div class="ticker-label">Spread</div>
+            <div class="ticker-value" id="spread">-</div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="panel">
+            <h2>Order Book</h2>
+            <table class="book-table" id="book">
+                <thead><tr><th>Price</th><th>Qty</th><th>Side</th></tr></thead>
+                <tbody id="book-body"></tbody>
+            </table>
+        </div>
+
+        <div class="panel">
+            <h2>Place Order</h2>
+            <div class="select-account">
+                <button class="account-btn active" onclick="selectAccount('alice')">Alice</button>
+                <button class="account-btn" onclick="selectAccount('bob')">Bob</button>
+                <button class="account-btn" onclick="selectAccount('chloe')">Chloe</button>
+            </div>
+            <div class="order-form">
+                <div class="form-row">
+                    <label>Type</label>
+                    <select id="order-type" onchange="togglePrice()">
+                        <option value="LIMIT">LIMIT</option>
+                        <option value="MARKET">MARKET</option>
+                    </select>
+                </div>
+                <div class="form-row" id="price-row">
+                    <label>Price</label>
+                    <input type="text" id="order-price" placeholder="100.00">
+                </div>
+                <div class="form-row">
+                    <label>Quantity</label>
+                    <input type="number" id="order-qty" value="1" min="1">
+                </div>
+                <div class="form-row" style="gap: 8px;">
+                    <button class="btn btn-buy" onclick="placeOrder('BUY')">BUY</button>
+                    <button class="btn btn-sell" onclick="placeOrder('SELL')">SELL</button>
+                </div>
+                <div id="order-msg"></div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Recent Trades</h2>
+            <div class="trades-list" id="trades"></div>
+        </div>
+
+        <div class="panel">
+            <h2>My Orders</h2>
+            <div class="orders-list" id="my-orders"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentAccount = 'alice';
+        const tokens = { alice: 'demo-token-alice', bob: 'demo-token-bob', chloe: 'demo-token-chloe' };
+        let ws = null;
+        let reconnectTimer = null;
+
+        function selectAccount(name) {
+            currentAccount = name;
+            document.querySelectorAll('.account-btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+            loadMyOrders();
+        }
+
+        function togglePrice() {
+            document.getElementById('price-row').style.display =
+                document.getElementById('order-type').value === 'MARKET' ? 'none' : 'flex';
+        }
+
+        function connectWS() {
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(proto + '//' + location.host + '/ws/market');
+            ws.onopen = () => {
+                document.getElementById('ws-status').classList.add('connected');
+                document.getElementById('ws-label').textContent = 'Connected';
+                ws.send(JSON.stringify({ op: 'subscribe', symbol: 'ALPHA-USD', depth: 20 }));
+            };
+            ws.onmessage = (e) => {
+                const msg = JSON.parse(e.data);
+                if (msg.type === 'snapshot' || msg.type === 'update') updateBook(msg);
+            };
+            ws.onclose = () => {
+                document.getElementById('ws-status').classList.remove('connected');
+                document.getElementById('ws-label').textContent = 'Reconnecting...';
+                reconnectTimer = setTimeout(connectWS, 2000);
+            };
+        }
+
+        function updateBook(data) {
+            const bids = data.bids || [];
+            const asks = data.asks || [];
+            const maxQty = Math.max(1, ...bids.map(b => b[1]), ...asks.map(a => a[1]));
+
+            let html = '';
+            // Asks (reversed, highest first)
+            const displayAsks = asks.slice(0, 10).reverse();
+            for (const [price, qty] of displayAsks) {
+                const pct = (qty / maxQty * 100).toFixed(0);
+                html += '<tr class="book-row"><td>' + price + '</td><td>' + qty + '</td><td class="ask-color">ASK<div class="depth-bar ask" style="width:' + pct + '%"></div></td></tr>';
+            }
+            html += '<tr><td colspan="3" style="border-top:2px solid #374151;border-bottom:2px solid #374151;height:4px"></td></tr>';
+            // Bids
+            const displayBids = bids.slice(0, 10);
+            for (const [price, qty] of displayBids) {
+                const pct = (qty / maxQty * 100).toFixed(0);
+                html += '<tr class="book-row"><td>' + price + '</td><td>' + qty + '</td><td class="bid-color">BID<div class="depth-bar bid" style="width:' + pct + '%"></div></td></tr>';
+            }
+            document.getElementById('book-body').innerHTML = html;
+
+            // Ticker
+            document.getElementById('best-bid').textContent = bids.length ? bids[0][0] : '-';
+            document.getElementById('best-ask').textContent = asks.length ? asks[0][0] : '-';
+            if (bids.length && asks.length) {
+                const spread = (parseFloat(asks[0][0]) - parseFloat(bids[0][0])).toFixed(2);
+                document.getElementById('spread').textContent = spread;
+            } else {
+                document.getElementById('spread').textContent = '-';
+            }
+        }
+
+        async function placeOrder(side) {
+            const type = document.getElementById('order-type').value;
+            const body = { symbol: 'ALPHA-USD', side, type, quantity: parseInt(document.getElementById('order-qty').value) };
+            if (type === 'LIMIT') body.price = document.getElementById('order-price').value;
+
+            try {
+                const res = await fetch('/api/v1/orders', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + tokens[currentAccount],
+                        'Idempotency-Key': crypto.randomUUID()
+                    },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                const msgEl = document.getElementById('order-msg');
+                if (res.ok) {
+                    msgEl.className = 'msg msg-ok';
+                    msgEl.textContent = 'Order #' + data.orderId + ' ' + data.status + ' (filled: ' + data.filledQuantity + ')';
+                    loadMyOrders();
+                } else {
+                    msgEl.className = 'msg msg-err';
+                    msgEl.textContent = data.code + ': ' + data.message;
+                }
+                setTimeout(() => msgEl.textContent = '', 5000);
+            } catch (e) {
+                document.getElementById('order-msg').className = 'msg msg-err';
+                document.getElementById('order-msg').textContent = 'Network error: ' + e.message;
+            }
+        }
+
+        async function cancelOrder(orderId) {
+            try {
+                const res = await fetch('/api/v1/orders/' + orderId, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': 'Bearer ' + tokens[currentAccount],
+                        'Idempotency-Key': crypto.randomUUID()
+                    }
+                });
+                loadMyOrders();
+            } catch (e) { console.error(e); }
+        }
+
+        async function loadMyOrders() {
+            try {
+                const res = await fetch('/api/v1/orders?symbol=ALPHA-USD&limit=20', {
+                    headers: { 'Authorization': 'Bearer ' + tokens[currentAccount] }
+                });
+                const data = await res.json();
+                const el = document.getElementById('my-orders');
+                if (!data.orders || !data.orders.length) {
+                    el.innerHTML = '<div style="color:#6b7280;padding:8px">No orders</div>';
+                    return;
+                }
+                el.innerHTML = data.orders.map(o =>
+                    '<div class="order-item"><span>#' + o.id + ' ' + o.side + ' ' + o.initial_quantity + ' @ ' +
+                    (o.price ? (o.price/100).toFixed(2) : 'MKT') + ' [' + o.status + ']</span>' +
+                    (o.status === 'OPEN' || o.status === 'PARTIALLY_FILLED' ?
+                        '<button class="btn btn-cancel" onclick="cancelOrder(' + o.id + ')">Cancel</button>' : '') +
+                    '</div>'
+                ).join('');
+            } catch (e) { console.error(e); }
+        }
+
+        async function loadTrades() {
+            try {
+                const res = await fetch('/api/v1/trades?symbol=ALPHA-USD&limit=20');
+                const data = await res.json();
+                const el = document.getElementById('trades');
+                if (!data.length) {
+                    el.innerHTML = '<div style="color:#6b7280;padding:8px">No trades yet</div>';
+                    return;
+                }
+                el.innerHTML = data.map(t =>
+                    '<div class="trade-row"><span>' + (t.price/100).toFixed(2) + '</span><span>' + t.quantity + ' lots</span></div>'
+                ).join('');
+            } catch (e) { console.error(e); }
+        }
+
+        connectWS();
+        loadMyOrders();
+        loadTrades();
+        setInterval(loadTrades, 3000);
+        setInterval(loadMyOrders, 5000);
+    </script>
+</body>
+</html>
