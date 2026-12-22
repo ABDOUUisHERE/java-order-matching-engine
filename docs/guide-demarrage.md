@@ -115,6 +115,8 @@ docker compose down
 
 ## Dépannage
 
-- **Port 8080 occupé** : modifiez le port dans `compose.yaml`
+- **Port 8080 occupé** : publiez l'application sur un autre port avec
+  `APP_PORT=8090 docker compose up -d`, puis visez ce port dans l'URL
+  (`bash scripts/demo.sh http://localhost:8090`)
 - **Erreur de connexion PostgreSQL** : attendez que le healthcheck passe (`docker compose ps`)
 - **Redis indisponible** : l'application fonctionne en mode dégradé sans cache

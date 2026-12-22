@@ -34,7 +34,7 @@ services:
       context: .
       dockerfile: trading-app/Dockerfile
     ports:
-      - "8080:8080"
+      - "${APP_PORT:-8080}:8080"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/trading
       SPRING_DATASOURCE_USERNAME: trading

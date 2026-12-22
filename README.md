@@ -51,8 +51,8 @@ docker compose up --build -d
 ```
 
 The runtime image copies the JAR built in the previous step, so build
-the application before starting the stack. If port 8080 is taken, change
-the published port in `compose.yaml`.
+the application before starting the stack. If port 8080 is taken, publish
+on another one with `APP_PORT=8090 docker compose up -d`.
 
 Open http://localhost:8080 for the demo UI.
 
