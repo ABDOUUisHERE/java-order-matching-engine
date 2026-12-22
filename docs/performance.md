@@ -59,8 +59,19 @@ application on Eclipse Temurin 21 JRE Alpine):
   4 trades, order D fills 7 lots across 2 trades, order E fills 5 and expires 1,
   and the idempotent replay returns the same result
 - After `docker compose restart app`, recovery reads `maxOrderId=5 maxTradeId=4`
-  from PostgreSQL, the 4 trades remain queryable and the order book is correctly
-  empty because every resting order was consumed
+  from PostgreSQL and the 4 trades remain queryable
+- The first restart exposed the counter bug in issue #30: the engine reseeded
+  order, trade and sequence ids at 1, so the next order collided with a live row
+  and left the cached book stale. After the fix the same check returns
+  `orderId=6 sequenceNumber=6`, the order rests at its level, a taker against it
+  produces `tradeId=5`, and no persistence error appears in the log
+- WebSocket `/ws/market`: the handshake returns 101, a `subscribe` frame is
+  answered with a book snapshot, and the periodic broadcast follows with an
+  incremented version
+
+Restoring a *resting* order across a restart is covered by
+`OrderBookRecoveryTest` and `MatchingEngineTest` rather than by the live run,
+because every order in the reference scenario is consumed before the restart.
 
 ## Full Stack (with Persistence)
 
