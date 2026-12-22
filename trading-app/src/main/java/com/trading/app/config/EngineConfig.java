@@ -63,8 +63,8 @@ public class EngineConfig {
                 Instant createdAt = ((java.sql.Timestamp) row.get("created_at")).toInstant();
 
                 Order order = new Order(orderId, owner, inst.symbol(), side, type, price, initialQty, seqNum, createdAt);
-                for (long f = 0; f < filledQty; f++) {
-                    order.fill(1);
+                if (filledQty > 0) {
+                    order.fill(filledQty);
                 }
 
                 for (int p = 0; p < partitionCount; p++) {
