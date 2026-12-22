@@ -139,6 +139,31 @@ class MatchingEngineTest {
         assertThat(totalFilled).isEqualTo(1);
     }
 
+    @Test
+    void resumesIdentifiersAndSequencesAfterRecovery() throws Exception {
+        engine.stop(5, TimeUnit.SECONDS);
+
+        engine = new MatchingEngine(1024, 2, List.of(ALPHA, BETA), 6, 5);
+        for (int p = 0; p < 2; p++) {
+            if (engine.getPartition(p).getBook("ALPHA-USD") != null) {
+                engine.getPartition(p).restoreSymbolSequence(5);
+            }
+        }
+        engine.start();
+
+        OrderResult first = submitOrderSync("alice", "after-restart", "ALPHA-USD",
+                Side.SELL, OrderType.LIMIT, 10000, 4);
+
+        assertThat(first.orderId()).isEqualTo(6);
+        assertThat(first.sequenceNumber()).isEqualTo(6);
+
+        OrderResult taker = submitOrderSync("bob", "taker", "ALPHA-USD",
+                Side.BUY, OrderType.LIMIT, 10000, 4);
+
+        assertThat(taker.trades()).hasSize(1);
+        assertThat(taker.trades().get(0).tradeId()).isEqualTo(5);
+    }
+
     private OrderResult submitOrderSync(String owner, String reqId, String symbol,
                                         Side side, OrderType type, long price, long qty)
             throws InterruptedException, TimeoutException {

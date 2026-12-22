@@ -42,12 +42,12 @@ public class EngineConfig {
                     new Instrument("BETA-USD", 1, 1, 1, 1_000_000, 1, 1_000_000, true));
         }
 
-        engine = new MatchingEngine(ringBufferSize, partitionCount, instruments);
-
-        // Recovery: restore open orders from database
         long maxOrderId = repository.getMaxOrderId();
         long maxTradeId = repository.getMaxTradeId();
         log.info("Recovery: maxOrderId={}, maxTradeId={}", maxOrderId, maxTradeId);
+
+        engine = new MatchingEngine(ringBufferSize, partitionCount, instruments,
+                maxOrderId + 1, maxTradeId + 1);
 
         for (Instrument inst : instruments) {
             List<Map<String, Object>> openOrders = repository.loadOrdersForRecovery(inst.symbol());
@@ -76,7 +76,17 @@ public class EngineConfig {
                     }
                 }
             }
-            log.info("Recovered {} open orders for {}", openOrders.size(), inst.symbol());
+            long maxSequence = repository.getMaxSequenceForSymbol(inst.symbol());
+            for (int p = 0; p < partitionCount; p++) {
+                var partition = engine.getPartition(p);
+                if (partition.getBook(inst.symbol()) != null) {
+                    partition.restoreSymbolSequence(maxSequence);
+                    break;
+                }
+            }
+
+            log.info("Recovered {} open orders for {}, sequence resumes at {}",
+                    openOrders.size(), inst.symbol(), maxSequence + 1);
         }
 
         engine.start();

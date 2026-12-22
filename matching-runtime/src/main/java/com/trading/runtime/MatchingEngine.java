@@ -29,6 +29,11 @@ public final class MatchingEngine {
     private final AtomicLong admissionSequence = new AtomicLong(0);
 
     public MatchingEngine(int ringBufferSize, int partitionCount, List<Instrument> instrumentList) {
+        this(ringBufferSize, partitionCount, instrumentList, 1, 1);
+    }
+
+    public MatchingEngine(int ringBufferSize, int partitionCount, List<Instrument> instrumentList,
+                          long startOrderId, long startTradeId) {
         this.ringBufferSize = ringBufferSize;
         this.partitionCount = partitionCount;
         this.instruments = new LinkedHashMap<>();
@@ -48,7 +53,7 @@ public final class MatchingEngine {
         }
 
         for (int i = 0; i < partitionCount; i++) {
-            partitions[i] = new MatchingPartition(i, partitionInstruments.get(i), 1, 1);
+            partitions[i] = new MatchingPartition(i, partitionInstruments.get(i), startOrderId, startTradeId);
         }
     }
 

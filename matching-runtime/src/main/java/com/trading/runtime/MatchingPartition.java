@@ -23,6 +23,12 @@ public final class MatchingPartition {
         }
     }
 
+    public void restoreSymbolSequence(long sequence) {
+        if (sequence > symbolSequence) {
+            symbolSequence = sequence;
+        }
+    }
+
     public OrderResult processOrder(OrderCommand cmd) {
         OrderBook book = books.get(cmd.symbol());
         if (book == null) {
